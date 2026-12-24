@@ -185,7 +185,7 @@ export function createView(canvas) {
     loops = loops.filter((l) => l.t < 1);
     if (info.pointer) aim(info.pointer);
     drawFloats(dt);
-    hud(g, info);
+    if (!info.demo) hud(g, info);
   };
 
   function lenses(g, jx, jy, dt) {
@@ -201,7 +201,7 @@ export function createView(canvas) {
       const k = skins[p.i]; k.phase += dt * 7;
       let hx = p.x - Math.cos(p.h) * 6, hy = p.y - Math.sin(p.h) * 6;
       for (const [i, q] of k.scarf.entries()) {
-        const w = Math.sin(V.time * 9 - i) * 1.6, dx = q.x - hx + Math.cos(p.h + Math.PI / 2) * w, dy = q.y - hy + Math.sin(p.h + Math.PI / 2) * w, l = Math.hypot(dx, dy) || 1, m = 7.5;
+        const w = Math.sin(V.time * 9 - i) * 1.6, dx = q.x - hx + Math.cos(p.h + Math.PI / 2) * w, dy = q.y - hy + Math.sin(p.h + Math.PI / 2) * w, l = Math.hypot(dx, dy) || 1, m = 9;
         q.x = hx + (dx / l) * m; q.y = hy + (dy / l) * m; hx = q.x; hy = q.y;
       }
       if (g.over) continue;
@@ -296,6 +296,10 @@ export function createView(canvas) {
       holeShape(c, h, h.r * 0.62); c.fillStyle = '#1f55a5'; c.fill();
       if (h.r > 12) timer(c, h, h.rem < 3 ? '#6c93c6' : INK.gold);
     }
+    if (V.coach) { // first runs: where the second half of the eight would go
+      const p = g.sk[0], h = g.holes[g.holes.length - 1];
+      if (h && h.dir && h.owner === 0 && h.age < 2.6 && !p.side) { const a = h.ang - h.dir * Math.PI / 2, r = 60; c.strokeStyle = INK.gold; c.lineWidth = 4; c.lineCap = 'round'; c.setLineDash([2, 12]); c.lineDashOffset = h.dir * V.time * 40; c.globalAlpha = Math.min(1, (2.6 - h.age) * 2); c.beginPath(); c.arc(h.x + Math.cos(a) * r, h.y + Math.sin(a) * r, r, 0, TAU); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; }
+    }
     for (const o of g.flowers) flower(c, o, g.t);
     sky(c, g, 0);
     for (const s of g.stones) stone(c, s);
@@ -308,7 +312,7 @@ export function createView(canvas) {
     current(c, g, 1); sky(c, g, 1); liveLines(c, g, 1);
     for (const h of g.holes) {
       if (h.r < 6) continue;
-      const R = h.r * 3.1, gr = c.createRadialGradient(h.x, h.y, h.r * 0.5, h.x, h.y, R); gr.addColorStop(0, 'rgba(255,246,214,.75)'); gr.addColorStop(1, 'rgba(255,240,200,0)');
+      const R = h.r * 2.5, gr = c.createRadialGradient(h.x, h.y, h.r * 0.5, h.x, h.y, R); gr.addColorStop(0, 'rgba(255,246,214,.55)'); gr.addColorStop(1, 'rgba(255,240,200,0)');
       c.fillStyle = gr; c.beginPath(); c.arc(h.x, h.y, R, 0, TAU); c.fill(); holeShape(c, h, h.r); c.fillStyle = '#fffaf0'; c.fill(); timer(c, h, h.rem < 3 ? '#cfe6ff' : INK.lamp);
     }
     for (const l of g.lanterns) lantern(c, l);
@@ -347,7 +351,7 @@ export function createView(canvas) {
     if (side || val < 0.5 || p.breaking) { const bad = val < 0.3; c.lineWidth = bad ? 6 : 4; c.globalAlpha = 0.25; c.strokeStyle = side ? INK.glow : INK.mid; c.beginPath(); c.arc(p.x, p.y, 37, 0, TAU); c.stroke(); c.globalAlpha = 1; c.strokeStyle = bad ? (side ? INK.coral : INK.red) : side ? INK.glow : INK.deep; c.beginPath(); c.arc(p.x, p.y, 37, -Math.PI / 2, -Math.PI / 2 + TAU * (p.breaking ? p.breaking / 4 : val)); c.stroke(); }
     c.fillStyle = side ? 'rgba(230,244,255,.22)' : 'rgba(18,48,107,.2)'; c.beginPath(); c.ellipse(p.x + 4 + up * 14, p.y + 7 + up * 22, 17, 13, 0, 0, TAU); c.fill();
     c.strokeStyle = sc; c.lineWidth = 7; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(p.x, p.y); for (const q of k.scarf) c.lineTo(q.x, q.y); c.stroke();
-    c.save(); c.translate(p.x, p.y); c.rotate(p.h); const z = 1.18 * (1 + up * 0.3); c.scale(z, z);
+    c.save(); c.translate(p.x, p.y); c.rotate(p.h); const z = 1.42 * (1 + up * 0.3); c.scale(z, z);
     const st = Math.sin(k.phase) * 5 * (1 - Math.abs(lean) * 0.7);
     c.strokeStyle = line; c.lineWidth = 3.4; c.beginPath(); c.moveTo(-8 + st, -5); c.lineTo(11 + st, -5 - Math.abs(st) * 0.5); c.moveTo(-8 - st, 5); c.lineTo(11 - st, 5 + Math.abs(st) * 0.5); c.stroke();
     c.translate(0, lean * 5); c.lineWidth = 6; c.strokeStyle = line; const arm = 19 + Math.abs(lean) * 3; c.beginPath(); c.moveTo(2 - st, -arm); c.quadraticCurveTo(3, 0, 2 + st, arm); c.stroke(); c.strokeStyle = coat; c.lineWidth = 3.4; c.stroke();
@@ -390,16 +394,16 @@ export function createView(canvas) {
     if (g.players === 1) {
       const p = g.sk[0], m = mult(g, p), left = L.land ? L.safe.x + 14 : L.safe.x + 12, size = L.short || !L.land ? 27 : 36, y0 = L.land ? L.safe.t + 30 : L.safe.t + 25;
       c.textAlign = 'left'; c.fillStyle = ink; c.font = `700 ${size}px ${SERIF}`; c.fillText(info.shown, left, y0);
-      c.font = `400 13px ${SERIF}`; c.globalAlpha = 0.85; c.fillText(info.best ? `${t('best')} ${info.best}` : `${t('time')} ${info.time}`, left, y0 + size * 0.5 + 10); c.globalAlpha = 1;
+      const sm = L.land && !L.short ? 17 : 13; c.font = `400 ${sm}px ${SERIF}`; c.globalAlpha = 0.85; c.fillText(info.best ? `${t('best')} ${info.best}` : `${t('time')} ${info.time}`, left, y0 + size * 0.5 + 10); if (L.land && info.best) c.fillText(`${t('time')} ${info.time}`, left, y0 + size * 0.5 + 15 + sm); c.globalAlpha = 1;
       const gx = L.land ? Math.max(left + 40, L.left / 2) : V.W / 2 - 4, gy = L.land ? V.cy + 6 : L.safe.t + 40;
       gauge(gx, gy, L.land ? (L.short ? 34 : 42) : 31, p, t, !L.land);
       // combo: multiplier, and a bar that shows how long it lasts
       const cx = L.land ? gx : left, cy = L.land ? gy + (L.short ? 98 : 128) : L.safe.t + 66;
-      if (p.combo > 1) { c.textAlign = L.land ? 'center' : 'left'; c.font = `italic 700 ${L.land ? 28 : 18}px ${SERIF}`; c.fillStyle = night ? INK.lamp : '#9a6800'; c.fillText(`×${m}  (${p.combo})`, cx, cy); const w = L.land ? 84 : 70, bx = L.land ? cx - w / 2 : cx; c.globalAlpha = 0.25; c.fillRect(bx, cy + (L.land ? 18 : 11), w, 4); c.globalAlpha = 1; c.fillRect(bx, cy + (L.land ? 18 : 11), w * clamp(p.comboT / 3.4, 0, 1), 4); }
+      if (p.combo > 1) { c.textAlign = L.land ? 'center' : 'left'; c.font = `italic 700 ${L.land ? 28 : 18}px ${SERIF}`; c.fillStyle = night ? INK.lamp : '#9a6800'; c.fillText(`×${m}`, cx, cy); const w = L.land ? 84 : 70, bx = L.land ? cx - w / 2 : cx; if (!L.land) { c.font = `400 13px ${SERIF}`; c.fillText(`${t('combo')} ${p.combo}`, cx + 34, cy); } else { c.font = `400 ${sm + 1}px ${SERIF}`; c.fillText(`${t('combo')} ${p.combo}`, cx, cy + 34); } c.globalAlpha = 0.25; c.fillRect(bx, cy + (L.land ? 18 : 11), w, 4); c.globalAlpha = 1; c.fillRect(bx, cy + (L.land ? 18 : 11), w * clamp(p.comboT / 3.4, 0, 1), 4); }
     } else for (const p of g.sk) {
       const col = p.i ? (night ? INK.coral : INK.red) : ink; let x, y;
-      if (L.land) { x = p.i ? (L.right + V.W) / 2 : L.left / 2; y = V.cy; gauge(x, y, L.short ? 32 : 42, p, t, false); } else { x = V.W / 2; y = p.i ? L.safe.t + 38 : V.H - L.safe.b - 38; gauge(x, y, 29, p, t, true); }
-      const nx = L.land ? x : p.i ? 14 : 14, ny = L.land ? y - (L.short ? 92 : 118) : y - 10; c.textAlign = L.land ? 'center' : 'left'; c.fillStyle = col; c.font = `700 ${L.land ? 22 : 19}px ${SERIF}`; c.fillText(t(p.i ? 'p2' : 'p1'), nx, ny);
+      if (L.land) { x = p.i ? (L.right + V.W) / 2 : L.left / 2; y = V.cy + (L.short ? 36 : 0); gauge(x, y, L.short ? 32 : 42, p, t, false); } else { x = V.W / 2; y = p.i ? L.safe.t + 38 : V.H - L.safe.b - 38; gauge(x, y, 29, p, t, true); }
+      const nx = L.land ? x : 14, ny = L.land ? y - (L.short ? 108 : 132) : y - 10; c.textAlign = L.land ? 'center' : 'left'; c.fillStyle = col; c.font = `700 ${L.land ? 22 : 19}px ${SERIF}`; c.fillText(t(p.i ? 'p2' : 'p1'), nx, ny);
       for (let k = 0; k < 3; k++) { c.beginPath(); c.arc((L.land ? x - 20 : nx + 7) + k * 20, ny + 23, 6.5, 0, TAU); c.lineWidth = 2; c.strokeStyle = col; c.stroke(); if (k < info.wins[p.i]) c.fill(); }
     }
   }

@@ -144,9 +144,10 @@ function openHole(g, x, y, owner, life = 0, ready = false) {
   const q = pull(x, y, 0.86);
   const cooler = Math.max(0.62, 1 - g.t / 700);
   const h = {
-    id: g.nextId++, x: q.x, y: q.y, owner, age: ready ? 2 : 0, rem: life || 15 * cooler * B.door, max: 0, r: 0,
+    id: g.nextId++, x: q.x, y: q.y, owner, age: ready ? 2 : 0, rem: life || 12.5 * cooler * B.door, max: 0, r: 0,
     R: 32 * B.size, dir: 0, born: g.t, used: 0, spin: g.rnd() * TAU,
   };
+  g.flowers = g.flowers.filter((f) => dist(f, h) > 46); // the flower goes down with the ice
   h.max = h.rem;
   h.r = ready ? h.R * 0.9 : 0;
   g.holes.push(h);
@@ -206,7 +207,7 @@ export function step(g) {
 
 function moveSkater(g, p) {
   const below = p.side === 1, B = p.B;
-  const omMax = (below ? 3.0 : 3.5) * B.turn;
+  const omMax = (below ? 3.2 : 3.8) * B.turn;
   const want = clamp(p.steer, -1, 1) * omMax;
   p.om += (want - p.om) * (1 - Math.exp(-DT * (below ? 8 : 11)));
   const dh = p.om * DT;
@@ -221,7 +222,7 @@ function moveSkater(g, p) {
   p.boost *= Math.exp(-DT * 0.8);
   const lazy = clamp((Math.abs(p.edgeTurn) - 5) / 8, 0, 1);
   const lean = p.om / omMax;
-  let target = ((below ? 183 : 197) - 26 * lean * lean - 50 * lazy) * B.speed + p.boost;
+  let target = ((below ? 196 : 212) - 26 * lean * lean - 50 * lazy) * B.speed + p.boost;
   if (p.hurt > 0) { target *= 0.72; p.hurt -= DT; }
   if (p.gasp > 0) target *= 0.85;
   p.v += (target - p.v) * (1 - Math.exp(-DT * 3));
@@ -260,6 +261,7 @@ function moveSkater(g, p) {
 }
 
 function crossings(g, p, ox, oy) {
+  const full = p.side === 0 && Math.abs(p.turned) > 5.3;
   for (const s of g.strokes) {
     if (s.side !== 0) continue; // only lines cut into the top count, seen from either side
     const pts = s.pts;
@@ -268,8 +270,10 @@ function crossings(g, p, ox, oy) {
     for (let k = s.head; k < end; k++) {
       const a = pts[k], b = pts[k + 1];
       if (a.z || Math.abs(a.x - p.x) > 24 || Math.abs(a.y - p.y) > 24) continue;
-      const hit = segHit(ox, oy, p.x, p.y, a.x, a.y, b.x, b.y);
-      if (!hit || hit.sin < 0.22) continue;
+      let hit = segHit(ox, oy, p.x, p.y, a.x, a.y, b.x, b.y);
+      // Coming full circle rarely cuts the line cleanly: brushing it closes the loop as well.
+      if (!hit && full && own && Math.hypot(a.x - p.x, a.y - p.y) < 20) hit = { x: a.x, y: a.y };
+      else if (!hit || hit.sin < 0.12) continue;
       if (p.side === 0 && g.holes.some((h) => dist(h, hit) < h.R + 16)) continue;
       cross(g, p, s, k, hit);
       return;
@@ -292,12 +296,15 @@ function cross(g, p, s, k, hit) {
   if (rival) {
     bump(p);
     gain(g, p, 20, hit.x, hit.y, 'rival');
+    p.ice = Math.min(1, p.ice + 0.06);
     if (rival.side === 0) {
       const h = openHole(g, rival.x + Math.cos(rival.h) * 165, rival.y + Math.sin(rival.h) * 165, p.i);
+      h.trap = rival.i;
       emit(g, 'trap', p, { x: h.x, y: h.y, victim: rival.i });
     } else {
       const d = nearestDoor(g, rival);
       if (d) { d.rem = Math.min(d.rem, 2.6); emit(g, 'lid', p, { x: d.x, y: d.y, victim: rival.i }); }
+      rival.air = Math.max(0.05, rival.air - 0.08);
     }
     return;
   }
@@ -324,7 +331,7 @@ function cross(g, p, s, k, hit) {
   gain(g, p, value, hit.x, hit.y, same ? 'worn' : 'above');
   p.ice = Math.max(0, p.ice - 0.055 * p.B.cut);
   const h = openHole(g, hit.x, hit.y, p.i);
-  h.dir = dir;
+  h.dir = dir; h.ang = p.h;
   p.turned = 0;
   emit(g, 'hole', p, { x: h.x, y: h.y });
 }
@@ -371,7 +378,7 @@ function updateHoles(g) {
   const rate = g.cold?.on ? 2 : 1;
   for (const h of g.holes) {
     h.age += DT; h.rem -= DT * rate;
-    const grow = clamp(h.age / 1.1, 0, 1), frz = clamp(h.rem / 3, 0, 1);
+    const grow = clamp(h.age / 1.1, 0, 1), frz = clamp(h.rem / 2.6, 0, 1);
     h.r = h.R * (1 - (1 - grow) ** 2) * (1 + Math.min(0.32, h.age * 0.026)) * (0.45 + 0.55 * frz);
     if (h.rem <= 0) { g.seams.push({ x: h.x, y: h.y, r: h.R, a: h.spin }); g.events.push({ type: 'sealed', p: -1, x: h.x, y: h.y, r: h.R, a: h.spin }); }
   }
@@ -390,25 +397,27 @@ function checkDoors(g, p) {
   if (!near && p.ignore) p.ignore = 0;
 }
 function dive(g, p, h) {
-  const eight = h.owner === p.i && h.dir && h.dir * p.turned < -4.2;
+  const eight = h.owner === p.i && h.dir && h.dir * p.turned < -3.5;
   p.side = 1; p.sideT = 0; p.ignore = h.id; p.entry = h.id; p.entryAt = { x: h.x, y: h.y }; p.diveCross = 0;
   p.stats.dives++;
   if (!h.used) h.rem = Math.max(h.rem, 4.5); h.used++;
-  if (eight) { bump(p, 2); p.stats.eights++; gain(g, p, 60, h.x, h.y, 'eight'); } else hold(p);
+  if (eight) { bump(p, 3); p.stats.eights++; p.air = 1; gain(g, p, 100, h.x, h.y, 'eight'); } else hold(p);
   if (p.breaking > 0) { p.breaking = 0; p.stats.saved++; p.ice = 0.12; gain(g, p, 80, h.x, h.y - 40, 'saved'); }
+  if (h.trap === p.i) { p.air = Math.max(0.15, p.air - 0.25); h.trap = -1; emit(g, 'trapped', p); }
   if (p.combo >= 5) p.stats.carried = Math.max(p.stats.carried, p.combo);
   emit(g, 'dive', p, { x: h.x, y: h.y, eight });
   startStroke(g, p);
 }
 function surface(g, p, h) {
   const other = h.id !== p.entry, far = p.entryAt ? Math.hypot(h.x - p.entryAt.x, h.y - p.entryAt.y) : 0;
-  p.side = 0; p.sideT = 0; p.ignore = h.id; p.lift = 0.45; p.gasp = 0; p.loopDir = 0;
-  h.rem = Math.min(h.rem, 5); h.used++;
+  p.side = 0; p.sideT = 0; p.ignore = h.id; p.lift = 0.45; p.turned = 0; p.gasp = 0; p.loopDir = 0;
+  h.rem = Math.min(h.rem, h.used > 1 ? 2.5 : 5); h.used++;
   p.stats.lowAir = Math.min(p.stats.lowAir, p.air);
-  if (other && far > 90) {
+  if (other && far > 150) {
     p.stats.otherDoor++; bump(p);
-    const brave = (1 - p.air) ** 2;
-    gain(g, p, far * 0.09 + 60 * brave, h.x, h.y, p.air < 0.15 ? 'lastBreath' : 'door');
+    const brave = (1 - p.air) ** 2, before = p.air;
+    gain(g, p, far * 0.09 + 60 * brave, h.x, h.y, before < 0.15 ? 'lastBreath' : 'door');
+    p.air = Math.max(p.air, 0.28); // a deep gulp, so the next slip is not the end
   } else p.combo >>= 1; // back out of the door you came in by: half the combo is gone
   if (p.combo >= 5) p.stats.carried = Math.max(p.stats.carried, p.combo);
   emit(g, 'surface', p, { x: h.x, y: h.y, other, air: p.air });
@@ -417,8 +426,8 @@ function surface(g, p, h) {
 
 function meters(g, p) {
   const two = g.players === 2;
-  const hot = 1 + Math.max(0, g.t - 15) / (two ? 60 : 190), thin = 1 + Math.max(0, g.t - 15) / (two ? 100 : 330);
-  const settle = clamp(p.sideT / 3, 0.1, 1); // recovery needs a moment, so hopping in and out does not pay
+  const hot = 1 + Math.max(0, g.t - 15) / (two ? 42 : 190), thin = 1 + Math.max(0, g.t - 15) / (two ? 70 : 330);
+  const settle = clamp(p.sideT / 3, 0.1, 1) / (two ? 1 + Math.max(0, g.t - 15) / 30 : 1); // recovery needs a moment, so hopping in and out does not pay
   if (p.side === 0) {
     p.air = Math.min(1, p.air + (DT / 6.5) * settle);
     p.ice = Math.max(0, p.ice - (DT / 40) * hot * p.B.iceDrain * (g.cold?.on ? 0.4 : 1));

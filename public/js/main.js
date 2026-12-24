@@ -1,4 +1,4 @@
-import { createGame, step, steerTo, steerDir, hashSeed, mult, DT, PLATE_TIME } from './rules.js';
+import { createGame, step, steerTo, steerDir, hashSeed, DT, PLATE_TIME } from './rules.js';
 import { createView, drawKeepsake, INK } from './render.js';
 import { STRINGS, pickLang, fill } from './i18n.js';
 import { GOALS, UNLOCK, newlyReached, nextGoals } from './goals.js';
@@ -10,7 +10,7 @@ let lang = pickLang(navigator.language, store.lang);
 const t = (k, v) => fill(STRINGS[lang][k] ?? k, v);
 const canvas = $('pond'), V = createView(canvas);
 const rm = matchMedia('(prefers-reduced-motion: reduce)'); V.reduce = rm.matches; rm.addEventListener('change', () => { V.reduce = rm.matches; });
-let screen = 'menu', g, mode = 'solo', wins = [0, 0], round = 0, acc = 0, last = 0, freeze = 0, shown = 0, seen = {}, reached = [], startBest = 0, endAt = 0, wornCount = 0, demo = true, goalTick = 0, shelfFrom = 'menu', cameDaily = '';
+let screen = 'menu', g = null, mode = 'solo', wins = [0, 0], round = 0, acc = 0, last = 0, freeze = 0, shown = 0, seen = {}, reached = [], startBest = 0, endAt = 0, wornCount = 0, demo = true, goalTick = 0, shelfFrom = 'menu', cameDaily = '';
 const input = { keys: {}, kind: 'none', mouse: null, touches: new Map(), ref: null };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const clockText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -26,11 +26,16 @@ function layout() {
   body.classList.toggle('land', L.land); body.classList.toggle('short', L.short);
   if (L.short) Object.assign(n, { left: `${L.right + 2}px`, width: `${V.W - L.right - safe.x - 6}px`, top: mode === 'duel' ? '110px' : '110px', height: mode === 'duel' ? '0' : `${V.H - 120}px`, bottom: '' });
   else Object.assign(n, { left: '10px', width: `${V.W - 20}px`, top: `${L.pondBottom + (L.land ? 0 : 1)}px`, height: `${V.H - safe.b - L.pondBottom - 2}px`, bottom: '' });
+  body.classList.toggle('pill', mode === 'duel' && !demo && (!L.land || L.short));
   if (mode === 'duel' && !demo) { // between the players
-    if (L.land) Object.assign(n, { left: `${V.W / 2 - 190}px`, width: '380px', top: `${V.H - safe.b - 62}px`, height: '56px' });
+    if (L.land) Object.assign(n, { left: `${V.W / 2 - 250}px`, width: '500px', top: `${V.H - safe.b - (L.short ? 40 : 60)}px`, height: L.short ? '36px' : '56px' });
     else Object.assign(n, { left: '116px', width: `${V.W - 0 - 116 - 8}px`, top: `${L.pondBottom - 4}px` });
-    if (!L.land) Object.assign(n, { left: '8px', width: `${V.W - 16}px`, top: `${L.pondBottom - 66}px`, height: '56px' });
+    if (!L.land) Object.assign(n, { left: '8px', width: `${V.W - 16}px`, top: `${L.pondBottom - 30}px`, height: '48px' });
   }
+}
+function draw(dt = 0) {
+  const ptr = !demo && input.kind === 'mouse' && mode !== 'duel' && input.mouse ? V.toWorld(input.mouse.x, input.mouse.y) : null;
+  V.frame(g, dt, { t, demo, shown: num(shown), best: startBest ? num(startBest) : '', time: clockText(g.t), wins, pointer: ptr });
 }
 function applyLang() {
   document.documentElement.lang = lang; document.title = t('pageTitle');
@@ -38,7 +43,7 @@ function applyLang() {
   document.querySelectorAll('[data-aria]').forEach((e) => e.setAttribute('aria-label', t(e.dataset.aria)));
   canvas.setAttribute('aria-label', t('canvas')); $('btnLang').textContent = lang === 'de' ? 'EN' : 'DE'; $('btnLang').lang = lang === 'de' ? 'en' : 'de';
   const touch = matchMedia('(pointer: coarse)').matches; body.classList.toggle('touch', touch);
-  $('how').textContent = `${touch ? t(store.touch === 'drag' ? 'touchDrag' : 'howTouch') : t('howMouse')}. ${t('howDuel')}`;
+  $('how').textContent = `${touch ? t(store.touch === 'drag' ? 'touchDrag' : 'howTouch') : t('howMouse')}. ${t(touch ? 'howDuelTouch' : 'howDuel')}`;
   for (const b of ['btnTouch', 'btnTouch2']) $(b).textContent = `${t('touchMode')}: ${t(store.touch === 'drag' ? 'touchDrag' : 'touchFollow')}`;
   $('goalCount').textContent = `(${store.goals.length}/${GOALS.length})`;
   muteUi();
@@ -48,15 +53,16 @@ function show(name, focus) { screen = name; body.dataset.screen = name; if (name
 const listGoals = (ids, fresh = []) => ids.map((id) => `<li class="${store.goals.includes(id) ? 'done' : ''}${fresh.includes(id) ? ' new' : ''}">${t('g_' + id)}</li>`).join('');
 
 // ---- notes: one line at a time, news before hints ----
-let noteTill = 0, notePrio = 0, queue = [];
-function note(title, text, secs, prio = 0, alarm = false) {
-  const now = performance.now() / 1000;
-  if (now < noteTill && prio <= notePrio) { if (prio > 0) queue.push([title, text, secs, prio, alarm, now]); return false; }
-  const n = $('note'); n.firstElementChild.textContent = title; n.lastElementChild.textContent = text; n.classList.add('show'); n.classList.toggle('alarm', alarm); noteTill = now + secs; notePrio = prio; return true;
+let ui = 0, noteTill = 0, notePrio = 0, queue = [];
+function note(title, text, secs, prio = 0, alarm = false, weight = prio) {
+  const now = ui;
+  if (now < noteTill && weight <= notePrio) { if (prio > 0) queue.push([title, text, secs, prio, alarm, now]); return false; }
+  const n = $('note'); n.firstElementChild.textContent = title; n.lastElementChild.textContent = text; n.classList.add('show'); n.classList.toggle('alarm', alarm); noteTill = now + secs; notePrio = weight; return true;
 }
 function hideNote() { noteTill = 0; queue = []; $('note').classList.remove('show'); }
-function tickNote() { const now = performance.now() / 1000; if (noteTill && now > noteTill) { noteTill = 0; const q = queue.shift(); if (q && now - q[5] < 5) note(...q); else $('note').classList.remove('show'); } }
-function hint(key, secs = 4, force = false) { if (seen[key] || demo) return; if (!force && store.runs > 3) return; if (note('', t(key), secs, 0)) seen[key] = true; }
+function tickNote() { const now = ui; if (noteTill && now > noteTill) { noteTill = 0; const q = queue.shift(); if (q && now - q[5] < 5) note(...q); else $('note').classList.remove('show'); } }
+// Each hint belongs to a moment: if that moment is taken by something more important, it is tried again next time.
+function hint(key, secs = 4, prio = 0) { if (seen[key] || demo || mode === 'duel' || store.runs > 3) return; if (note('', t(key), secs, 0, false, prio)) seen[key] = true; }
 
 // ---- starting and ending ----
 function start(kind, keepWins = false) {
@@ -69,11 +75,11 @@ function start(kind, keepWins = false) {
   startBest = kind === 'daily' ? store.daily.best : store.best;
   reached = []; seen = {}; shown = 0; acc = 0; freeze = 0; endAt = 0; wornCount = 0; input.kind = 'none'; input.ref = null; input.touches.clear(); input.keys = {};
   show('play'); hideNote(); layout(); V.begin(g); snd.world(false); body.classList.remove('under');
-  if (kind === 'duel') { note('', round === 0 ? t('d_h1') : t(round % 2 ? 'd_h2' : 'd_h3'), 4.5, 1); if (round === 0) { queue.push(['', t('d_h2'), 4, 1, false, performance.now() / 1000 + 4.5]); queue.push(['', t('d_h3'), 4, 1, false, performance.now() / 1000 + 8.5]); } } else hint('h_steer', 1.4);
+  if (kind === 'duel') { note('', round === 0 ? t('d_h1') : t(round % 2 ? 'd_h2' : 'd_h3'), 4.5, 1); if (round === 0) { queue.push(['', t('d_h2'), 4, 1, false, ui + 4.5]); queue.push(['', t('d_h3'), 4, 1, false, ui + 8.5]); } } else hint('h_steer', 1.4);
 }
 function startDemo() { demo = true; mode = 'solo'; g = createGame({ seed: (Math.random() * 1e9) | 0 }); layout(); V.begin(g); body.classList.remove('under'); }
 function toMenu() { startDemo(); applyLang(); show('menu', 'btnPlay'); }
-function pause() { if (screen !== 'play' || g.over) return; $('pauseGoals').innerHTML = mode === 'duel' ? '' : listGoals(nextGoals(store.goals)); show('pause', 'btnResume'); snd.sleep(); }
+function pause() { if (screen !== 'play' || g.over) return; $('pause').classList.toggle('duel', mode === 'duel'); $('pauseGoals').innerHTML = mode === 'duel' ? '' : listGoals(nextGoals(store.goals)); show('pause', 'btnResume'); snd.sleep(); }
 function resume() { snd.wake(); show('play'); freeze = 0.35; last = performance.now(); }
 
 function finish() {
@@ -92,7 +98,9 @@ function finish() {
     $('endScore').innerHTML = `<b>${num(p.score)}</b>${isBest ? `<span class="rec">${t('newBest')}</span>` : `${t(mode === 'daily' ? 'dailyBest' : 'best')} ${num(startBest)}`}`;
     $('endStats').innerHTML = [['time', clockText(g.t)], ['st_combo', p.stats.maxCombo], ['st_below', p.stats.below], ['st_eights', p.stats.eights]].map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${v}</dd></div>`).join('');
     const blade = Object.entries(UNLOCK).filter(([, n]) => n > store.goals.length - reached.length && n <= store.goals.length).map(([b]) => b);
-    $('endGoals').innerHTML = listGoals(reached, reached) + blade.map((b) => `<li class="done new">${t('unlocked')}: ${t('b_' + b)}</li>`).join('');
+    const lines = [...blade.map((b) => `${t('unlocked')}: ${t('b_' + b)}`), ...reached.map((id) => t('g_' + id))], room = V.L.short ? 2 : 4;
+    if (lines.length > room) lines.splice(room - 1, 99, t('more', { n: lines.length - room + 1 }));
+    $('endGoals').innerHTML = lines.map((s) => `<li class="done new">${s}</li>`).join(''); if (lines.length && V.L.short) near = '';
     store.plates.push({ s: p.score, d: today(), l: packDrawing(g.strokes) }); store.plates.sort((a, b) => b.s - a.s); store.plates.length = Math.min(4, store.plates.length);
     save(store);
   }
@@ -115,18 +123,18 @@ function react(e) {
     case 'gain': {
       if (e.x === undefined) { e.x = p.x; e.y = p.y; }
       const big = FLOAT[e.kind];
-      if (big) V.float(e.x, e.y - 18, `${t('f_' + e.kind)} +${num(e.n)}`, big, side); else if (e.kind === 'worn') V.float(e.x, e.y, `+${e.n}`, 13, side); else V.float(e.x, e.y, `+${num(e.n)}`, 15 + Math.min(9, e.combo * 0.7), side);
+      if (mode === 'duel' && !demo) { /* points do not count here, survival does */ } else if (big) V.float(e.x, e.y - 18, `${t('f_' + e.kind)} +${num(e.n)}`, big, side); else if (e.kind === 'worn') V.float(e.x, e.y, `+${e.n}`, 13, side); else V.float(e.x, e.y, `+${num(e.n)}`, 15 + Math.min(9, e.combo * 0.7), side);
       if (e.kind === 'above' || e.kind === 'rival') S.cross(e.combo); else if (e.kind === 'below') { S.below(e.combo); V.burst(e.x, e.y, 9, 1, 'gold'); } else if (e.kind === 'worn') { S.worn(); if (++wornCount === 4) hint('h_worn', 4); }
       else if (e.kind === 'flower') { S.flower(e.combo % 4); V.burst(e.x, e.y, 12, 0, 'gold'); } else if (e.kind === 'lantern') { S.lantern(); V.burst(e.x, e.y, 9, 1, 'light'); } else if (e.kind === 'eight') { S.eight(); if (!quiet) freeze = 0.13; V.burst(e.x, e.y, 24, 1, 'gold', 230); } else if (big && e.kind !== 'door') { S.big(); if (!quiet) freeze = 0.09; V.burst(e.x, e.y, 20, side, 'gold', 200); }
       break;
     }
     case 'loop': V.loop(e.pts, e.from, 0); break;
-    case 'hole': S.hole(); V.burst(e.x, e.y, 8, 0, 'ice'); hint('h_hole', 4.5); break;
+    case 'hole': S.hole(); V.burst(e.x, e.y, 8, 0, 'ice'); if (p?.stats.dives) hint('h_hole', 4.5, 0.3); break;
     case 'dive': case 'surface': {
       const down = e.type === 'dive'; S[e.type](); V.burst(e.x, e.y, 22, down ? 1 : 0, down ? 'bubble' : 'ice', 220);
       if (!quiet) { freeze = Math.max(freeze, 0.07); V.shake = 9; snd.world(g.sk.every((q) => q.side)); }
       const all = g.sk.every((q) => q.side === 1); V.wipeTo(all ? 1 : 0, e.x, e.y);
-      if (mode !== 'duel') { if (down) hint('h_dive', 3.2); else { hint('h_surface', 4.2); } }
+      if (mode !== 'duel') { if (down) hint('h_dive', 3.4, 0.6); else hint('h_surface', 4.2, 0.6); }
       break;
     }
     case 'news': if (demo) break; S.news(); note(t('n_' + e.what), t('d_' + e.what), 4.2, 2); if (e.what === 'plate') { V.burst(0, 0, 60, side, 'gold', 420); S.big(); } break;
@@ -136,6 +144,7 @@ function react(e) {
     case 'bite': S.struck(); V.shake = 14; V.float(p.x, p.y, t('f_bite'), 24, 1, INK.coral); break;
     case 'hunted': S.warn(); break;
     case 'trap': S.crack(); V.float(e.x, e.y, t('f_trap'), 22, 0); break;
+    case 'trapped': S.struck(); V.shake = 12; V.float(p.x, p.y, `${t('f_trapped')} −25 % ${t('air')}`, 24, 0, INK.red); break;
     case 'lid': S.sealed(); V.float(e.x, e.y, t('f_lid'), 22, 0); break;
     case 'plop': S.plop(); V.burst(e.x, e.y, 16, 0, 'ice', 180); break;
     case 'push': S.push(); V.burst(p.x, p.y, 5, side, side ? 'bubble' : 'ice', 110); break;
@@ -146,10 +155,10 @@ function react(e) {
 }
 function coach() {
   if (mode === 'duel') return; const p = g.sk[0];
-  if (p.side && p.stats.dives === 1 && p.sideT > 3.4) hint('h_exit', 3.4);
+  if (p.side && p.stats.dives === 1 && p.sideT > 3.5) hint('h_exit', 3, 0.7);
   if (!p.side && p.stats.dives && p.stats.cross > 1 && p.sideT > 5 && !p.stats.flowers) hint('h_flower', 4.5);
-  if (!p.side && p.ice < 0.32 && !p.breaking) hint('h_iceLow', 3.2);
-  if (p.side && p.air < 0.34) hint('h_airLow', 2.6);
+  if (!p.side && p.ice < 0.32 && !p.breaking) hint('h_iceLow', 3.2, 0.8);
+  if (p.side && p.air < 0.34) hint('h_airLow', 2.6, 0.8);
   if ((goalTick += DT) > 0.3) { goalTick = 0; for (const id of newlyReached(p, store.goals)) { store.goals.push(id); reached.push(id); save(store); snd.sfx.big(); note(`✓ ${t('goalDone')}`, t('g_' + id), 2.8, 1); } }
 }
 
@@ -197,7 +206,8 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { input.keys[e.code] = false; });
 addEventListener('blur', () => { input.keys = {}; if (screen === 'play') pause(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); snd.sleep(); } });
-let rz = 0; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(layout); });
+let rz = 0; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(relayout); });
+function relayout() { layout(); if (screen !== 'play' && screen !== 'menu') draw(); } // resizing clears the canvas, also while paused
 
 // ---- buttons ----
 const on = (id, f) => $(id).addEventListener('click', () => { snd.wake(); snd.sfx.ui(); f(); });
@@ -237,6 +247,7 @@ function closeShelf() { applyLang(); show('menu', 'btnPlay'); }
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000 || 0); last = now;
+  if (innerWidth !== V.W || innerHeight !== V.H) relayout();
   if (screen === 'pause' || screen === 'end' || screen === 'shelf') return;
   tick(dt, now);
 }
@@ -251,9 +262,9 @@ function tick(dt, now = performance.now()) {
   if (demo && g.over) startDemo();
   const p = g.sk[0]; shown += (p.score - shown) * Math.min(1, dt * 12); if (p.score - shown < 1) shown = p.score;
   if (!demo) { body.classList.toggle('under', V.side === 1); const risk = Math.max(...g.sk.map((q) => 1 - (q.side ? q.air : q.ice))); snd.skate(Math.abs(p.om) / 3.5, p.v, p.side, !g.over); snd.music(V.side === 1, g.over ? 0 : risk); }
-  tickNote();
-  const ptr = !demo && input.kind === 'mouse' && mode !== 'duel' && input.mouse ? V.toWorld(input.mouse.x, input.mouse.y) : null;
-  V.frame(g, dt, { t, shown: num(shown), best: startBest ? num(startBest) : '', time: clockText(g.t), wins, pointer: ptr, mult });
+  ui += dt; tickNote();
+  V.coach = demo || (mode !== 'duel' && !store.goals.includes('eight'));
+  draw(dt);
   if (endAt && now > endAt) { endAt = 0; finish(); }
 }
 if (location.hash === '#test') window.fe = { get g() { return g; }, V, store, tick, input, start, react };

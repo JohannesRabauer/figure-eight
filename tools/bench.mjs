@@ -1,7 +1,7 @@
 import { simulate } from '../public/js/rules.js';
 import * as B from './bots.mjs';
 const N = Number(process.argv[2]) || 24;
-const list = { circle: B.circle, wide: B.wideCircle, idle: B.idle, still: () => B.still()(), waver: B.waver, metronome: B.metronome, pingpong: B.pingpong, beginner: B.beginner, mid: (s) => B.skater(0.4, s), strong: (s) => B.skater(1, s) };
+const list = { circle: B.circle, wide: B.wideCircle, idle: B.idle, still: () => B.still()(), waver: B.waver, metronome: B.metronome, pingpong: B.pingpong, beginner: B.beginner, mid: (s) => B.skater(0.4, s), eighter: B.eighter, strong: (s) => B.skater(1, s) };
 const med = (a) => a.sort((x, y) => x - y)[a.length >> 1];
 const only = process.argv[4]?.split(',');
 for (const [name, mk] of Object.entries(list)) {
