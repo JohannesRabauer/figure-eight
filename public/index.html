@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e3ebf3">
+<title>Figure Eight</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="menu">
+<canvas id="pond" role="img" tabindex="-1"></canvas>
+<div id="note" role="status" aria-live="polite"><strong></strong><span></span></div>
+<div id="corner">
+  <button id="btnPause" class="round" data-aria="pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  <button id="btnMute" class="round"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10z"/><path class="on" d="M16 9q3 3 0 6M18.500 6.500q6 5.500 0 11"/><path class="off" d="M16 9l5 6M21 9l-5 6"/></svg></button>
+  <button id="btnLang" class="round" data-aria="langSwitch"></button>
+</div>
+
+<main id="menu" class="sheet">
+  <h1><svg class="mark" viewBox="0 0 40 64" aria-hidden="true"><path d="M20 32C2 24 4 4 20 4s18 20 0 28"/><path class="under" d="M20 32c18 8 16 28 0 28S2 40 20 32"/></svg><span data-t="title"></span></h1>
+  <p class="tag" data-t="tagline"></p>
+  <button id="btnPlay" class="main" data-t="play"></button>
+  <div class="row"><button id="btnDaily" data-t="daily"></button><button id="btnDuel" data-t="duel"></button></div>
+  <button id="btnShelf" class="plain"><span data-t="shelf"></span> <small id="goalCount"></small></button>
+  <p class="how" id="how"></p>
+  <button id="btnTouch" class="plain touchonly"></button>
+</main>
+
+<section id="pause" class="sheet" role="dialog" aria-modal="true" aria-labelledby="pauseT">
+  <h2 id="pauseT" data-t="paused"></h2>
+  <button id="btnResume" class="main" data-t="resume"></button>
+  <div class="row"><button id="btnRestart" data-t="restart"></button><button id="btnQuit" data-t="menu"></button></div>
+  <button id="btnTouch2" class="plain touchonly"></button>
+  <h3 data-t="goals"></h3><ul id="pauseGoals" class="goals"></ul>
+</section>
+
+<section id="end" class="sheet wide" role="dialog" aria-modal="true" aria-labelledby="endT">
+  <button id="plate" data-aria="turnPlate"><span class="flip"><canvas width="380" height="560"></canvas><canvas width="380" height="560"></canvas></span><em id="plateSide"></em></button>
+  <div class="facts">
+    <h2 id="endT"></h2><p id="endWhy"></p>
+    <p id="endScore"></p>
+    <p id="endNear"></p>
+    <dl id="endStats"></dl>
+    <ul id="endGoals" class="goals"></ul>
+    <button id="btnAgain" class="main"></button>
+    <div class="row"><button id="btnEndMenu" data-t="menu"></button><button id="btnCopy" data-t="copy"></button><button id="btnSave" data-t="save"></button></div>
+  </div>
+</section>
+
+<section id="shelf" class="sheet wide scroll" role="dialog" aria-modal="true" aria-labelledby="shelfT">
+  <h2 id="shelfT" data-t="shelf"></h2>
+  <h3 data-t="blades"></h3><div id="blades"></div>
+  <h3 data-t="goals"></h3><ul id="allGoals" class="goals"></ul>
+  <h3 data-t="yourPlates"></h3><div id="plates"></div>
+  <button id="btnShelfClose" class="main" data-t="close"></button>
+</section>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
