@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, step, simulate, segHit, inPoly, steerTo, edge, nearestDoor, SCHEDULE, BLADES, DT, hashSeed } from '../public/js/rules.js';
+import { createGame, step, simulate, segHit, inPoly, steerTo, edge, trigger, nearestDoor, SCHEDULE, BLADES, DT, hashSeed } from '../public/js/rules.js';
 import { skater } from '../tools/bots.mjs';
 
 const run = (g, secs, steer = () => 0) => { const ev = []; for (let i = 0; i < secs * 60 && !g.over; i++) { for (const p of g.sk) p.steer = steer(p, g); step(g); ev.push(...g.events); g.events = []; } return ev; };
@@ -59,3 +59,24 @@ test('something new arrives often enough, and every blade works', () => {
   for (const blade of Object.keys(BLADES)) assert.ok(simulate({ seed: 4, blade }, [skater(0.4, 4)]).over);
 });
 test('nearestDoor ignores doors that freeze before you can get there', () => { const g = createGame({ seed: 1 }); for (const h of g.holes) h.rem = 0.2; g.sk[0].y = 540; assert.equal(nearestDoor(g, g.sk[0]), null); });
+const quiet = (g) => { g.sched = 99; g.encore = 1e9; g.stoneAt = Infinity; return g; };
+test('two charms are offered, taking one closes the other', () => {
+  const g = quiet(bare()), p = g.sk[0]; trigger(g, 'choice'); const two = g.holes.filter((h) => h.charm); assert.equal(two.length, 2); assert.notEqual(two[0].charm, two[1].charm);
+  run(g, 1.5, () => 1); const id = two[0].charm; p.x = two[0].x; p.y = two[0].y; p.side = 0; p.lift = 0; p.ignore = 0; const ev = run(g, 0.05);
+  assert.deepEqual(g.charms, [id]); assert.ok(ev.some((e) => e.type === 'charm')); assert.ok(!g.holes.some((h) => h.charm)); assert.equal(p.stats.charms, 1);
+});
+test('mirror holes open twins, the ice pick opens a hole on every third crossing below', () => {
+  const g = quiet(bare({ charm: 'mirror' })); run(g, 2.4, () => 1); assert.ok(g.holes.some((a) => g.holes.some((b) => a !== b && Math.hypot(a.x + b.x, a.y + b.y) < 2)));
+  const k = quiet(bare({ charm: 'pick' })), p = k.sk[0]; p.side = 1; k.strokes = [p.stroke];
+  for (const y of [340, 240, 140]) k.strokes.push({ owner: 0, side: 0, head: 0, pts: Array.from({ length: 30 }, (_, i) => ({ x: -110 + i * 8, y, t: 9, w: 0, z: 0 })) });
+  run(k, 1.6); assert.equal(p.stats.below, 3); assert.equal(k.holes.length, 1);
+});
+test('ducklings follow and come home together', () => {
+  const g = quiet(bare()), p = g.sk[0]; trigger(g, 'ducks'); for (const d of g.ducks.young) { d.x = p.x; d.y = p.y - 20; } run(g, 0.1); assert.ok(g.ducks.young.every((d) => d.state === 'follow'));
+  g.ducks.mom = { x: p.x, y: p.y }; run(g, 0.1); assert.equal(p.stats.ducks, 3); assert.equal(g.ducks, null);
+});
+test('the catfish plugs holes and leaves after three loops', () => {
+  const g = quiet(bare()), p = g.sk[0]; trigger(g, 'wels'); g.wels.calm = 0; g.holes.push({ id: 900, x: 0, y: 0, owner: -2, age: 5, rem: 20, max: 20, r: 30, R: 32, dir: 0, used: 0, spin: 0 }); g.wels.x = 0; g.wels.y = 0; run(g, 0.05); assert.ok(g.holes[0].plug); assert.equal(nearestDoor(g, p), null);
+  for (let k = 0; k < 3 && g.wels; k++) { g.wels.calm = 0; p.side = 0; p.lift = 0; p.spots = []; for (let i = 0; i < 200 && g.wels && g.wels.calm <= 0; i++) { g.wels.x = p.x + Math.cos(p.h + Math.PI / 2) * 56; g.wels.y = p.y + Math.sin(p.h + Math.PI / 2) * 56; g.holes = []; run(g, 1 / 60, () => 1); } }
+  assert.equal(p.stats.wels, 1); assert.equal(g.wels, null);
+});
