@@ -61,3 +61,7 @@ Du läufst auf einem zugefrorenen Teich Schlittschuh, hältst nie an und lenkst 
 - **Zu zweit:** Kreuze die Linie des Gegners, dann geht vor ihm eine Falle auf. Wer zuerst drei Runden holt, gewinnt.
 
 Steuerung: Maus oder Finger (du läufst dorthin) oder ← →. Zu zweit A/D und ← →, auf dem Handy zieht jeder in seiner Hälfte. Lokal starten mit `npm start`, testen mit `npm test`.
+
+## Licence / Lizenz
+
+[MIT](LICENSE) © 2026 Johannes Rabauer
