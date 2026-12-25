@@ -4,6 +4,14 @@ You skate on a frozen pond, always moving, and only steer. Crossing your own lin
 
 **Play:** https://johannesrabauer.github.io/figure-eight/
 
+![Figure Eight: skating upside down under the ice between glowing lines and holes](docs/screenshots/play.webp)
+
+<p align="center">
+  <img src="docs/screenshots/menu.webp" height="200" alt="Start screen">
+  <img src="docs/screenshots/two-players.webp" height="200" alt="Two players on one device">
+  <img src="docs/screenshots/phone.webp" height="200" alt="On a phone, in German">
+</p>
+
 ## How to play
 
 - **Above** you breathe, but the ice wears thin. **Below** the ice heals, but your air runs out. The gauge is an eight: one loop drains while the other fills.
