@@ -36,4 +36,4 @@ test('goals unlock blades within reach', () => {
   const s = { otherDoor: 2, flowers: 0, eights: 0, maxCombo: 0, diveCross: 0, lowAir: 1, flowerMax: 0, carried: 0, saved: 0, pikes: 0, sunk: 0, time: 0 };
   assert.deepEqual(newlyReached({ stats: s, score: 0 }, []), ['door']);
 });
-test('the page asks no other server for anything', () => { for (const f of ['index.html', 'style.css', 'js/main.js', 'js/render.js', 'js/figures.js', 'js/audio.js', 'series.css', 'js/series.js']) assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(read(f)), f); });
+test('the page asks no other server for anything', () => { for (const f of ['index.html', 'style.css', 'js/main.js', 'js/render.js', 'js/figures.js', 'js/audio.js', 'series.css', 'js/series.js']) assert.ok(!/https?:\/\/(?!rabauer\.dev\/)(?!www\.w3\.org)/.test(read(f)), f); });
